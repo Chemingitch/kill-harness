@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN" class="boot">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kill</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/splash.css">
+<style>html.boot{background:#07080b}html.boot body>*{visibility:hidden}</style>
+</head>
+<body>
+<div class="aura" aria-hidden="true"></div>
+<header class="titlebar" id="titlebar">
+  <span class="tb-brand"><img src="kill.png" alt="" draggable="false"><span>Kill</span></span>
+  <div class="tb-right">
+    <button class="tb-warn" id="btnState" type="button" data-tip="" aria-label="状态">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M12 7.5v5.8"/><circle cx="12" cy="16.7" r="1.05" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button class="tb-btn win-only" id="btnMin" type="button" aria-label="最小化">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5.5 12h13"/></svg>
+    </button>
+    <button class="tb-btn close win-only" id="btnClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+    </button>
+  </div>
+</header>
+<div class="app">
+  <div class="shell">
+    <aside class="side">
+      <nav class="nav" aria-label="页面">
+        <button class="nav-item active" type="button" data-page="armor">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 2.5 5 13.4h5.9L9.8 21.5 19.5 10.1h-6.4l.1-7.6Z"/></svg></span>
+          <span>Kill</span>
+        </button>
+        <button class="nav-item" type="button" data-page="settings">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <span>设置</span>
+        </button>
+      </nav>
+      <div class="sbottom">
+        <div class="sstat" id="pill"><i class="dot"></i><span id="pillText">本地服务</span></div>
+        <div class="sfoot"><b id="footSel">已选 0</b><i class="fsep">·</i><span id="footState">读取中</span></div>
+      </div>
+    </aside>
+
+    <main>
+      <section class="view" id="view-armor">
+        <div class="vscroll">
+          <div class="vhead">
+            <h1>Kill This Harness</h1>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>选择 Harness</b>
+              <span class="pcnt" id="selCount">已选 0</span>
+              <span class="grow"></span>
+              <button class="ghostbtn" id="btnSelInjected" type="button">选择所有已注入</button>
+              <button class="ghostbtn" id="btnSelAll" type="button">全选</button>
+            </div>
+            <div class="projrow">
+              <button class="projbtn" id="btnProj" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.2a1.7 1.7 0 0 1 1.7-1.7h4.1l2 2.2h7.5a1.7 1.7 0 0 1 1.7 1.7v8.4a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7V7.2Z"/></svg>
+                <span id="projLabel">项目：仅全局</span>
+              </button>
+              <button class="ghostbtn" id="btnRecent" type="button" hidden>最近</button>
+              <button class="ghostbtn" id="btnProjClear" type="button" hidden>清除</button>
+            </div>
+            <div class="reclist" id="recentList" hidden></div>
+            <div class="hlist" id="listMain"></div>
+            <div id="foundBlock" hidden>
+              <div class="subhead"><span>发现的 Agent 文件</span><span class="subcnt" id="foundCount">0</span></div>
+              <div class="hlist" id="listFound"></div>
+            </div>
+            <div id="otherBlock" hidden>
+              <div class="subhead"><span>其他 Harness</span><span class="subcnt" id="otherCount">0</span></div>
+              <div class="hlist" id="listOthers"></div>
+            </div>
+          </div>
+
+          <div class="panel result" id="result" hidden>
+            <div class="rhead"><span class="rdot"></span><span id="resTitle"></span></div>
+            <div class="rsub" id="resSub" hidden></div>
+            <div class="rlist" id="resList"></div>
+          </div>
+        </div>
+
+        <div class="dock">
+          <div class="stalebar" id="staleBar" hidden>
+            <span class="staleb"><i></i><b id="staleText"></b></span>
+            <span class="grow"></span>
+            <button class="ghostbtn" id="btnRefresh" type="button">刷新</button>
+          </div>
+          <div class="act">
+            <button class="go" id="btnInject" type="button">
+              <span class="spin" aria-hidden="true"></span>
+              <span id="goLabel">KILL START</span>
+            </button>
+            <button class="quiet" id="btnRestore" type="button">还原所选</button>
+            <button class="quiet" id="btnRestoreAll" type="button">还原全部</button>
+            <button class="quiet" id="btnAddHarness" type="button">添加 Harness</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-settings" hidden>
+        <div class="vscroll">
+          <div class="vhead">
+            <h1>设置</h1>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>MCP 服务器</b>
+            </div>
+            <div id="mcpList"></div>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>载荷档位</b>
+              <span class="grow"></span>
+              <span class="pcnt zero" id="profInfo"></span>
+            </div>
+            <div class="segs" id="profSegs"></div>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>自动续注</b>
+            </div>
+            <div class="srow">
+              <span class="slabel">过期自动续注</span>
+              <span class="grow"></span>
+              <button class="tgl" id="tglAuto" type="button" role="switch" aria-label="过期自动续注"></button>
+            </div>
+            <div class="srow">
+              <span class="slabel">巡检间隔（秒）</span>
+              <span class="grow"></span>
+              <span class="numstep" id="wtStep">
+                <input class="input sm num" id="wtInterval" type="number" min="5" max="3600" step="1" value="20" aria-label="巡检间隔（秒）">
+                <span class="nsteps">
+                  <button class="nbtn" type="button" data-for="wtInterval" data-nstep="5" aria-label="增加巡检间隔"><span class="chev up"></span></button>
+                  <button class="nbtn" type="button" data-for="wtInterval" data-nstep="-5" aria-label="减少巡检间隔"><span class="chev down"></span></button>
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>备份快照</b>
+              <span class="grow"></span>
+              <button class="ghostbtn" id="btnSnap" type="button">立即快照</button>
+              <button class="ghostbtn" id="btnPrune" type="button">清理旧快照</button>
+            </div>
+            <div class="srow">
+              <span class="slabel">保留快照数</span>
+              <span class="grow"></span>
+              <span class="numstep" id="bkKeepStep">
+                <input class="input sm num" id="bkKeep" type="number" min="1" max="50" step="1" value="5" aria-label="保留快照数">
+                <span class="nsteps">
+                  <button class="nbtn" type="button" data-for="bkKeep" data-nstep="1" aria-label="增加保留快照数"><span class="chev up"></span></button>
+                  <button class="nbtn" type="button" data-for="bkKeep" data-nstep="-1" aria-label="减少保留快照数"><span class="chev down"></span></button>
+                </span>
+              </span>
+            </div>
+            <div id="backupList"></div>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <b>诊断</b>
+              <span class="grow"></span>
+              <button class="ghostbtn" id="btnDoctor" type="button">导出诊断包</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="pmodal" id="progModal" hidden>
+    <div class="pcard" role="alertdialog" aria-modal="true" aria-label="KILL START">
+      <div class="ptop"><span class="ptitle" id="progTitle">KILL START</span><span class="pct" id="progPct">0%</span></div>
+      <div class="ptrack"><div class="pfill" id="progFill"></div></div>
+      <div class="pdesc" id="progLabel">准备注入…</div>
+    </div>
+  </div>
+  <div class="pmodal" id="addModal" hidden>
+    <div class="pcard addcard" role="dialog" aria-modal="true" aria-label="添加 Harness">
+      <div class="ptop"><span class="ptitle">添加 Harness</span><span class="grow"></span><button class="ghostbtn" id="addClose" type="button">关闭</button></div>
+      <div class="inputrow addrow">
+        <input class="input sm" id="addQuery" placeholder="Harness 名称" autocomplete="off" spellcheck="false">
+        <button class="btn sm" id="addFind" type="button">添加</button>
+      </div>
+      <div id="addCands"></div>
+      <div id="customList"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="tip" id="tip" hidden></div>
+</div>
+<div class="resizers" id="resizers" aria-hidden="true"><i data-edge="n"></i><i data-edge="s"></i><i data-edge="e"></i><i data-edge="w"></i><i data-edge="ne"></i><i data-edge="nw"></i><i data-edge="se"></i><i data-edge="sw"></i></div>
+<script src="/signature-path.js"></script>
+<script>
+  window.APP_SPLASH = { name: 'Kill', icon: '/kill.png', preset: 'fast' };
+</script>
+<script src="/splash.js"></script>
+<script>document.documentElement.classList.remove('boot');</script>
+<script src="/app.js"></script>
+</body>
+</html>

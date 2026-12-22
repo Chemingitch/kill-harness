@@ -1,0 +1,484 @@
+/* ---------- 开机动画（Splash）· 视觉基调跟随项目 logo ----------
+ * 覆盖在主界面之上的一层，播完自动淡出并移除，不额外开窗口。
+ * 设计：中心魔方扭转 → 收拢交给程序图标，右下签名逐笔书写。
+ * 配色：默认暗金紫仅作 fallback；运行时由 splash.js 从 logo 取主色后写入
+ *       --a1/--a2/--ink/--bg1..3，整套基调随之改变。
+ * 时间轴（毫秒）：
+ *   180-1180 魔方 3D 扭转几下 → 扭定（reduce 下改为小幅柔和扭转，同样可见）
+ *   900-3200 星尘与签名严格同步收进 logo（delay/dur 由 JS 按签名起止内联，不成环）
+ *   1450-1830 魔方收拢淡出（叠加一圈能量脉冲）
+ *   1620-2170 程序图标从中心绽放放大归位（之后完全静止）
+ *   2160-2780 图标落定后一束高光斜掠过一次（光扫，之后熄灭）
+ *   420      应用名淡入 / 800 进度条浮现并开始充能
+ *   400-3600 进度条匀速充能至 100%（与启动动画有效时长一致，淡出即满格）
+ *   900-3200 右下角签名逐笔书写（长度加权 + 笔锋 + 顿挫 + 笔尖光点，见 splash.js）
+ *   3200+    写完停留 + 签名辉光沉降一下（收笔的「墨迹落定」感）
+ *   3600-4100 整层淡出（带 1.5% 微放大 = 景深退后感）
+ *   4200     移除节点
+ * 配置入口：window.APP_SPLASH = { name, sub, icon, colors? }（须在本文件之前设置）。
+ */
+/* ---------- 首帧打底：防止异步取色期间露出主界面 ----------
+ * splash.js 一执行就同步插入这层，取色完成 build() 之后立刻移除。
+ * ★ 无 #splash id、无任何动画：不干扰性能护栏（只认 #splash 出现→移除），
+ *   也不被 __splashHold 定格；它只在取色的那几百毫秒里盖住主界面。
+ * 背景读 --bg1..3（带与 .splash 相同的兜底值），z-index 低于 splash，
+ * 让真正的 splash 无缝盖上来。纯静态、零逐帧开销。 */
+.splash-veil {
+  position: fixed; inset: 0; z-index: 9998;
+  pointer-events: auto;
+  background: radial-gradient(62% 58% at 50% 40%,
+    rgb(var(--bg1, 34, 27, 46)) 0%,
+    rgb(var(--bg2, 20, 16, 29)) 55%,
+    rgb(var(--bg3, 8, 6, 13)) 100%);
+}
+
+.splash {
+  /* rgb 分量形式，方便 rgba(var(--a1), .3) 这类派生 */
+  --a1: 232, 201, 138;
+  --a2: 169, 139, 212;
+  --ink: 236, 211, 156;
+  --title: 239, 227, 205;
+  --bg1: 34, 27, 46;
+  --bg2: 20, 16, 29;
+  --bg3: 8, 6, 13;
+  --ink-ease: cubic-bezier(.45, .05, .55, .95);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(62% 58% at 50% var(--halo-y, 40%),
+      rgb(var(--bg1)) 0%, rgb(var(--bg2)) 55%, rgb(var(--bg3)) 100%);
+  animation: splashOut calc(.5s * var(--ts, 1)) ease-in var(--fade-at, 3.6s) forwards;
+  will-change: opacity;
+}
+/* 背景中心光晕：垫在图标后面的一圈极淡主色光。
+ * ★ 完全静态、不挂任何动画——只负责把「均匀死黑」变成有层次的空间感。 */
+.splash::before {
+  content: ""; position: absolute; left: 50%; top: var(--halo-y, 40%);
+  width: 560px; height: 560px; margin: -280px 0 0 -280px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle,
+    rgba(var(--a1), .075) 0%, rgba(var(--a1), .028) 40%, transparent 70%);
+}
+/* 淡出带 1.5% 微放大：纯 opacity 消失是「熄灯」，缓推是「镜头拉远」，
+ * 有一层景深退后的余韵。此时 3D 魔方早已结束，transform 不会影响它。 */
+@keyframes splashOut {
+  to { opacity: 0; visibility: hidden; transform: scale(1.015); }
+}
+
+/* 中心 logo 容器：魔方和图标叠在同一格，魔方先扭、图标后现。
+ * ★ 容器绝不能挂 transform 或 filter：父级 transform 会新建包含块，
+ * 打断子元素的 preserve-3d，6 个面会叠成单一平面看不到立体。 */
+.splash-logo {
+  position: relative; width: 132px; height: 132px;
+  display: grid; place-items: center;
+  perspective: 520px;
+}
+
+/* ---------- 魔方：扭几下 → 收拢淡出 ----------
+ * ★★ opacity 动画绝不能挂在 preserve-3d 元素自身：Chrome 对「运行中 opacity
+ * 动画」的元素强制分组压平——哪怕关键帧里 opacity 恒等于 1，六个面也会叠成
+ * 单平面（实证：右侧面 59px→1px）。所以淡入淡出包络放在外层 lift 元素上，
+ * cube 上只留纯 transform 扭转动画。 */
+.splash-cube-lift {
+  position: absolute; width: 84px; height: 84px;
+  animation: cubeFade calc(1.65s * var(--ts, 1)) linear calc(.18s * var(--ts, 1)) both;
+}
+.splash-cube {
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+  animation:
+    cubeTumble calc(1s * var(--ts, 1)) cubic-bezier(.62, .02, .3, 1) calc(.18s * var(--ts, 1)) both,
+    cubeCollapse calc(.3s * var(--ts, 1)) ease-in calc(1.45s * var(--ts, 1)) forwards;
+}
+.splash-cube-face {
+  position: absolute; inset: 0;
+  border: 2px solid;
+  border-radius: 5px;
+  backface-visibility: hidden;
+}
+/* 九宫格：魔方的辨识度全靠它 */
+.splash-cube-face::before {
+  content: ""; position: absolute; inset: 0; border-radius: 3px;
+  background:
+    linear-gradient(to right, transparent 31%, rgba(0,0,0,.55) 31%, rgba(0,0,0,.55) 34%, transparent 34%, transparent 64%, rgba(0,0,0,.55) 64%, rgba(0,0,0,.55) 67%, transparent 67%),
+    linear-gradient(to bottom, transparent 31%, rgba(0,0,0,.55) 31%, rgba(0,0,0,.55) 34%, transparent 34%, transparent 64%, rgba(0,0,0,.55) 64%, rgba(0,0,0,.55) 67%, transparent 67%);
+}
+/* 三个可见面用不同强调色：主色面 / 辅色面 / 提亮面，窄投影面才透得出颜色。
+ * 色值全部走变量，跟随 logo 一起变。透明度给足——侧面只有几十像素宽，
+ * 太淡就只剩一个「斜板子」，看不出立方体。 */
+.face-front  { transform: translateZ(42px);
+  border-color: rgb(var(--a1));
+  background: linear-gradient(135deg, rgba(var(--a1), .42), rgba(var(--a2), .14));
+  box-shadow: 0 0 18px rgba(var(--a1), .34), inset 0 0 20px rgba(var(--a1), .18); }
+.face-back   { transform: rotateY(180deg) translateZ(42px);
+  border-color: rgba(var(--a2), .7); background: rgba(var(--a2), .2); }
+.face-right  { transform: rotateY(90deg) translateZ(42px);
+  border-color: rgb(var(--a2));
+  /* 静态明暗斜坡：只加背景层，不碰动画，不给侧面加逐帧开销 */
+  background: linear-gradient(to bottom, rgba(255,255,255,.08), rgba(0,0,0,.38)),
+              linear-gradient(135deg, rgba(var(--a2), .58), rgba(var(--a2), .22));
+  box-shadow: 0 0 18px rgba(var(--a2), .34), inset 0 0 20px rgba(var(--a2), .18); }
+.face-left   { transform: rotateY(-90deg) translateZ(42px);
+  border-color: rgba(var(--a1), .65);
+  /* 左侧面比右侧略暗，强化光源方向 */
+  background: linear-gradient(to bottom, rgba(255,255,255,.06), rgba(0,0,0,.46)),
+              rgba(var(--a1), .24); }
+.face-top    { transform: rotateX(90deg) translateZ(42px);
+  border-color: rgb(var(--ink));
+  background: linear-gradient(135deg, rgba(var(--ink), .55), rgba(var(--a1), .24));
+  box-shadow: 0 0 18px rgba(var(--ink), .32), inset 0 0 20px rgba(var(--ink), .18); }
+.face-bottom { transform: rotateX(-90deg) translateZ(42px);
+  border-color: rgba(var(--a2), .6); background: rgba(var(--a2), .2); }
+/* 包络：淡入后保持到收拢点（1.45s），随后随收拢淡出 */
+@keyframes cubeFade {
+  0%   { opacity: 0; }
+  9%   { opacity: 1; }
+  84%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* 始终维持斜视角扭转；84%（~1.0s）扭定到「正面接近镜头」的定格姿态
+ * （rotateY -22°：正面可读，侧面仍留 ~31px 投影保住立体感），短暂停住
+ * 后交给收拢。关键帧里只有 transform，没有 opacity（见 lift 的说明）。 */
+@keyframes cubeTumble {
+  0%   { transform: rotateX(-18deg) rotateY(-44deg) rotateZ(0deg)  scale(.55); }
+  30%  { transform: rotateX(-26deg) rotateY(-66deg) rotateZ(10deg) scale(1); }
+  48%  { transform: rotateX(-15deg) rotateY(-34deg) rotateZ(-8deg) scale(1); }
+  66%  { transform: rotateX(-24deg) rotateY(-58deg) rotateZ(6deg)  scale(1.03); }
+  84%  { transform: rotateX(-16deg) rotateY(-22deg) rotateZ(0deg)  scale(1); }
+  100% { transform: rotateX(-16deg) rotateY(-22deg) rotateZ(0deg)  scale(1); }
+}
+/* 收拢：魔方缩小退场（forwards，不抢 tumble 的场） */
+@keyframes cubeCollapse {
+  to { transform: rotateX(-16deg) rotateY(-22deg) rotateZ(0deg) scale(.5); }
+}
+
+/* ---------- 转场能量交接：魔方收拢瞬间一道主色光脉冲扩散 ----------
+ * 补上「魔方 → 图标」之间的接力：魔方开始收拢（1.45s）时，一圈柔和的
+ * 主色辉光从中心涨开、随即熄灭；图标恰在脉冲峰值后绽放（1.62s），
+ * 看起来像魔方的能量被图标接住。普通 2D 元素，opacity 动画安全。 */
+.splash-pulse {
+  position: absolute; width: 130px; height: 130px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle,
+    rgba(var(--a1), .34) 0%, rgba(var(--a1), .12) 45%, transparent 70%);
+  opacity: 0;
+  animation: pulseHandoff calc(.6s * var(--ts, 1)) ease-out calc(1.5s * var(--ts, 1)) both;
+}
+@keyframes pulseHandoff {
+  0%   { opacity: 0;  transform: scale(.35); }
+  30%  { opacity: .55; }
+  100% { opacity: 0;  transform: scale(1.65); }
+}
+
+ * ---------- 背景微星尘：安静漂浮 → 与签名同步收进 logo ----------
+ * 极淡微粒起步（6%~18%），签名起笔的同时（--conv-delay = cfg.start）朝图标
+ * 中心缓缓汇聚，签名收笔的那一刻（--conv-dur = 签名书写时长）正好全部没入
+ * logo 消失。两段时间由 JS 内联同一组数值，严格同步。
+ * ★ 收拢目标 = 图标真实中心（JS 用 getBoundingClientRect 测量后写 --gx/--gy），
+ *   不是硬编码的屏幕中心；每颗落点带小抖动，真正进入 logo 内部又不叠死成亮斑。
+ * ★ 位移只有 0→100% 一段：中途关键帧会让 CSS 缓动在每段各自跑一遍，
+ *   中点速度归零 = 用户说的「顿一下」。峰值亮度/体积交给独立的 scale 属性，
+ *   两条动画互不打断，位移全程连贯。
+ * reduce 下关掉无限漂浮（持续动画），保留一次性收拢（一次性转场）。 */
+.splash-dust { position: absolute; inset: 0; pointer-events: none; }
+.splash-dust i {
+  position: absolute;
+  opacity: var(--o, .1);
+  will-change: transform, opacity, scale;
+  animation:
+    dustConverge var(--conv-dur, 2.3s) cubic-bezier(.45, 0, .55, 1) var(--conv-delay, .9s) both,
+    dustPulse var(--conv-dur, 2.3s) linear var(--conv-delay, .9s) both;
+}
+/* 光晕与漂浮放伪元素：漂浮走独立 translate，不碰外层的收拢 transform。
+ * ★ 光晕烘进静态背景，绝不在关键帧里动画 box-shadow（每帧 blur 重绘）。 */
+.splash-dust i::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(var(--a1), .95) 0%, rgba(var(--a1), .5) 30%, rgba(var(--a1), 0) 72%);
+  animation: dustDrift var(--dd, 9s) ease-in-out var(--dl, 0s) infinite alternate;
+}
+@keyframes dustDrift {
+  from { translate: 0 6px; }
+  to   { translate: 0 -9px; }
+}
+/* 单段位移：整条曲线只跑一次，中途不会减速到停 */
+@keyframes dustConverge {
+  from { transform: translate(0, 0); }
+  to   { transform: translate(var(--gx, 0), var(--gy, 0)); }
+}
+/* 体积/亮度脉冲：与位移同起同止，峰值在中段后逐渐被图标吸收 */
+@keyframes dustPulse {
+  0%   { scale: 1; opacity: var(--o, .1); }
+  55%  { scale: 2.2; opacity: var(--og, .5); }
+  100% { scale: .35; opacity: 0; }
+}
+
+/* 程序图标：魔方收拢后从中心绽放——虚化中收锐、落定时泛主色辉光 + 深色落地投影。
+ * filter 写在 img 自身（不是 .splash-logo 容器，见上面的 3D 红线），安全。
+ * ★★ 四个 filter 函数（blur → brightness → 主色辉光 → 深色投影）在所有关键帧
+ *   保持同形，iconReveal 与 iconGleam 交接才不跳变；投影跟随图标 alpha，异形
+ *   logo 也贴合，不会露出方形影子。
+ * ★ border-radius 18%：方底 logo（如 ic_launcher 黑底方形图）自动变圆角；
+ *   透明底的异形 logo 裁到的是透明区，无副作用。可用 cfg.iconRadius 覆盖
+ *   （0 关掉）。深色投影 rgba(0,0,0,.62) + 10px 下移让图标「沉」进背景，
+ *   不再像亮贴纸浮在暗底上；主色辉光仍保留柔化边缘。 */
+.splash-logo img {
+  position: absolute; width: 84px; height: 84px; object-fit: contain;
+  transform: translateZ(0);
+  opacity: 0;
+  border-radius: 18%;
+  animation: iconReveal calc(.55s * var(--ts, 1)) cubic-bezier(.16, 1.1, .3, 1) calc(1.62s * var(--ts, 1)) both,
+             iconGleam calc(.62s * var(--ts, 1)) ease-in-out calc(2.16s * var(--ts, 1)) forwards,
+             /* 落定后极缓呼吸（2% 幅度、3s 周期）：让静止帧像呼吸而非死住。
+              * ★ 第 3 条 transform 动画在 delay(2.17s=落定时刻) 期间不生效，
+              *   恰好接替 iconReveal 的终态 scale(1)，首尾同形无跳变。 */
+             iconBreath calc(3s * var(--ts, 1)) ease-in-out calc(2.17s * var(--ts, 1)) infinite;
+}
+/* 呼吸：围绕 scale(1) 起伏；reduce 下 img 的 animation 被整条覆盖会自动去掉 */
+@keyframes iconBreath {
+  0%, 100% { transform: translateZ(0) scale(1); }
+  50%      { transform: translateZ(0) scale(1.02); }
+}
+/* 扫过瞬间图标泛亮一下——保证透明底异形 logo 也能"被扫到"。
+ * ★ 首尾必须写成与 iconReveal 终态同形的四函数 filter：后创建的动画覆盖
+ * 先创建的，写 none 会把落定的辉光和投影一起抹掉（WAAPI/CSS 栈序坑）。
+ * 泛亮时投影略放大加深，像图标被光托起来一瞬。 */
+@keyframes iconGleam {
+  0%, 100% { filter: blur(0) brightness(1)
+             drop-shadow(0 0 14px rgba(var(--a1), .28))
+             drop-shadow(0 8px 16px rgba(0, 0, 0, .55)); }
+  50%      { filter: blur(0) brightness(1.5)
+             drop-shadow(0 0 20px rgba(var(--a1), .55))
+             drop-shadow(0 12px 22px rgba(0, 0, 0, .42)); }
+}
+@keyframes iconReveal {
+  from { opacity: 0; transform: translateZ(0) scale(.62);
+         filter: blur(7px) brightness(1)
+                 drop-shadow(0 0 0 rgba(var(--a1), 0))
+                 drop-shadow(0 0 0 rgba(0, 0, 0, 0)); }
+  55%  { filter: blur(0) brightness(1)
+                 drop-shadow(0 0 0 rgba(var(--a1), 0))
+                 drop-shadow(0 4px 8px rgba(0, 0, 0, .3)); }
+  to   { opacity: 1; transform: translateZ(0) scale(1);
+         filter: blur(0) brightness(1)
+                 drop-shadow(0 0 14px rgba(var(--a1), .28))
+                 drop-shadow(0 8px 16px rgba(0, 0, 0, .55)); }
+}
+
+/* 图标落定后一束高光斜掠过一次（金属抛光感）。★ 挂在 img 之后的独立
+ * 覆盖层，绝不给 img 加动画——img 自身已有 iconReveal（transform/filter），
+ * 再叠一层会抢属性。容器按图标圆角裁切，高光条用镜像渐变 + translateX
+ * 平移一次；只动 transform/opacity，2.5s 后永久熄灭不干扰静止帧。 */
+.splash-sheen {
+  position: absolute; width: 84px; height: 84px;
+  border-radius: 18%; overflow: hidden;
+  /* mask-image 由 JS 按图标内联；高光只在图标实色区显形 */
+  -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  pointer-events: none;
+  animation: sheenFade 0s linear calc(2.62s * var(--ts, 1)) forwards;
+}
+.splash-sheen::after {
+  content: ""; position: absolute; inset: -20%;
+  background: linear-gradient(115deg,
+    transparent 32%, rgba(255, 255, 255, .72) 50%, transparent 68%);
+  mix-blend-mode: screen;
+  transform: translateX(-130%);
+  animation: sheenSweep calc(.62s * var(--ts, 1)) cubic-bezier(.35, .05, .2, 1) calc(2.16s * var(--ts, 1)) both;
+}
+@keyframes sheenSweep {
+  to { transform: translateX(130%); }
+}
+@keyframes sheenFade {
+  to { visibility: hidden; }
+}
+
+.splash-name {
+  margin-top: 34px; font-size: 20px; font-weight: 600;
+  letter-spacing: .18em;
+  color: rgb(var(--title));
+  /* 字距收拢入场：从松到合，像镜头对焦，「稳稳落定」的仪式感 */
+  animation: nameIn calc(.7s * var(--ts, 1)) cubic-bezier(.2, .7, .3, 1) calc(.42s * var(--ts, 1)) both;
+}
+.splash-sub {
+  margin-top: 10px; font-size: 11px; color: rgba(var(--a2), .78);
+  letter-spacing: .32em;
+  animation: fadeUp calc(.6s * var(--ts, 1)) ease-out calc(.8s * var(--ts, 1)) both;
+}
+
+/* ---------- 进度条：替代副标题 LOADING 文字 ----------
+ * 充能时长由 JS 写入 --prog-dur：从出现（progressDelay，默认 .4s）一直匀速走到
+ * 淡出点（fadeAt，默认 3.6s）正好满格——加载进度与启动动画时长严格一致，
+ * 播完即满、满格即退，不留「假等待」。副标题 cfg.sub 仅在 progress 关闭时显示。
+ * ★ 美观化：轨道做成凹槽 + 填充前端跟随一枚发光「能量头」（与签名笔尖光点呼应）。
+ *   能量头只动 translateX/opacity，轨道内阴影与光晕都是静态——不逐帧重绘、不重排。 */
+.splash-progress {
+  --prog-w: 200px;
+  position: relative;
+  margin-top: 14px; width: var(--prog-w); height: 3px;
+  border-radius: 2px;
+  background: rgba(var(--a1), .12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+  opacity: 0;
+  animation: fadeUp calc(.6s * var(--ts, 1)) ease-out calc(.8s * var(--ts, 1)) both;
+}
+.splash-progress i {
+  display: block; height: 100%; width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(var(--a2), .6), rgb(var(--a1)));
+  box-shadow: 0 0 9px rgba(var(--a1), .38);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: progressFill var(--prog-dur, 3.2s) cubic-bezier(.32, .08, .35, 1) var(--prog-delay, .4s) forwards;
+}
+/* 能量头：钉在充能前沿的发光圆点，位移与填充共用同一缓动/时长/延迟才不会脱节 */
+.splash-progress b {
+  position: absolute; top: 50%; left: 0;
+  width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: rgb(var(--a1));
+  box-shadow: 0 0 7px 2px rgba(var(--a1), .6);
+  opacity: 0;
+  animation:
+    progHead var(--prog-dur, 3.2s) cubic-bezier(.32, .08, .35, 1) var(--prog-delay, .4s) forwards,
+    progHeadIn calc(.25s * var(--ts, 1)) ease-out var(--prog-delay, .4s) both;
+}
+@keyframes progressFill { to { transform: scaleX(1); } }
+@keyframes progHead { from { transform: translateX(0); } to { transform: translateX(var(--prog-w)); } }
+@keyframes progHeadIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes nameIn {
+  /* ★ letter-spacing/font-weight 逐帧插值会重排文本；改成 scaleX 收拢，
+   * 视觉仍是「字距从松到合」，但全程只走合成器。 */
+  from { opacity: 0; transform: translateY(8px) scaleX(1.09); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- 右下角签名 ---------- */
+/* .splash-sign 是外壳（定位/尺寸/淡入/辉光），里面装 svg 和笔尖光点。
+ * 宽高由 JS 按 cfg.signW 内联写入（默认 208px），离底边抬高留呼吸感。 */
+.splash-sign {
+  position: absolute; right: 34px; bottom: 36px;
+  width: 208px; height: 107px; overflow: visible;
+  opacity: 0;
+  animation: signIn calc(.3s * var(--ts, 1)) ease-out calc(.82s * var(--ts, 1)) forwards;
+  filter: drop-shadow(0 0 10px rgba(var(--ink), .18));
+}
+@keyframes signIn { to { opacity: 1; } }
+.splash-sign svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.splash-sign path {
+  fill: none;
+  stroke: rgb(var(--ink));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* 路径长度由 JS 写到 --len；dashoffset 从 len 走回 0 = 一笔写出来。
+     还没轮到的笔画靠 opacity 压住，否则圆头会在起点留亚像素墨点 → 雪花。 */
+  stroke-dasharray: var(--len, 1000);
+  stroke-dashoffset: var(--len, 1000);
+  opacity: 0;
+  animation:
+    ink var(--dur, .3s) var(--ink-ease) var(--delay, 0s) forwards,
+    /* ★ steps 而非连续插值：stroke-width 是布局属性，连续变化会让 62 笔
+     * 逐帧触发布局（实测 1.5s 内 190 次）。3 级阶梯肉眼几乎看不出，
+     * 布局次数降到零头，笔锋的起细—行粗—收提依然保留。 */
+    inkWidth var(--dur, .3s) steps(3, end) var(--delay, 0s) forwards,
+    /* 提前 12ms 露出下一笔起点，让连笔处自然衔接（12ms 的墨点肉眼不可见） */
+    ink-reveal .01s linear calc(var(--delay, 0s) - .012s) forwards,
+    /* 墨渗：默认延迟极大=不生效，只有最后一笔由 JS 设 --bleed-delay 才触发 */
+    inkBleed var(--bleed-dur, .7s) ease-out var(--bleed-delay, 999s) both;
+}
+@keyframes ink-reveal { to { opacity: 1; } }
+@keyframes ink { to { stroke-dashoffset: 0; } }
+/* 笔锋：起笔细 → 行笔粗 → 收笔提。与 ink 用同一条缓动曲线，
+ * 所以宽度峰值始终落在「正在写的那一段」上，像真笔的提按。 */
+@keyframes inkWidth {
+  0%   { stroke-width: var(--w0, 9); }
+  30%  { stroke-width: var(--w1, 12); }
+  72%  { stroke-width: var(--w2, 11); }
+  100% { stroke-width: var(--w3, 6); }
+}
+
+/* 收笔辉光沉降：最后一笔写完的瞬间，签名辉光轻轻涨一下再稳住——
+ * 「墨迹落定」的收势。延迟由 JS 按实际收笔时间（endWrite）内联写入，
+ * 时长 0.7s，与写完后的停留窗口重叠，不碰淡出。 */
+@keyframes signGlow {
+  from { filter: drop-shadow(0 0 10px rgba(var(--ink), .18)); }
+  45%  { filter: drop-shadow(0 0 18px rgba(var(--ink), .32)); }
+  to   { filter: drop-shadow(0 0 14px rgba(var(--ink), .24)); }
+}
+
+/* 墨渗：最后一笔收笔时，末端墨色微微晕开再沉淀——比纯辉光更接近真墨。
+ * 盖在最后一笔 path 上，用 filter blur 的一涨一收模拟墨在纸上洇开，
+ * 时机随收笔（JS 内联 delay），reduce 下一次性的晕染保留。 */
+@keyframes inkBleed {
+  0%   { filter: none; }
+  45%  { filter: blur(1.4px) drop-shadow(0 0 8px rgba(var(--ink), .5)); }
+  100% { filter: none; }
+}
+
+/* 笔尖光点：跟随书写头移动，写到哪亮到哪，收笔后轻轻熄灭。
+ * 位置由 splash.js 按每笔路径采样成 WAAPI 关键帧（与 ink 同一条缓动），
+ * 明暗包络走这里的一条 CSS 动画（延迟/时长由 JS 按 cfg.start / 收笔时间写入）。
+ * __splashHold 对 subtree getAnimations 一并暂停，截图里光点同样被钉住。 */
+.splash-pen-tip {
+  position: absolute; left: 0; top: 0;
+  width: 10px; height: 10px; margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 255, 255, .95) 0%, rgba(var(--ink), .9) 38%, rgba(var(--ink), 0) 72%);
+  box-shadow: 0 0 10px rgba(var(--ink), .75), 0 0 24px rgba(var(--ink), .3);
+  opacity: 0; pointer-events: none;
+}
+@keyframes tipLife {
+  0%   { opacity: 0; }
+  5%   { opacity: 1; }
+  94%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- 小窗口适配：窄窗口防右下签名压住中心内容 ----------
+ * 签名的实际尺寸由 JS 按窗口宽内联写入（见 splash.js 的 effW），
+ * 这里只管名称/进度条/图标容器的紧凑化。 */
+@media (max-width: 640px) {
+  .splash-name { font-size: 17px; margin-top: 24px; }
+  .splash-progress { --prog-w: 160px; }
+  .splash-logo { width: 112px; height: 112px; }
+}
+
+/* ★★★ 系统关闭「动画效果」时（无障碍里关动画 → WebView/浏览器报 reduce）。
+ * ★ 签名绝不能压成 .01s——它是核心内容，压成 .01s + delay 0 会瞬间全出。
+ * ★ 魔方也不再隐藏：改成小幅柔和扭转，用户依然看得到「魔方→图标」，
+ *   但不做大幅连翻，避免晃眼。 */
+@media (prefers-reduced-motion: reduce) {
+  .splash-cube-lift { animation: cubeFade calc(1.3s * var(--ts, 1)) linear calc(.12s * var(--ts, 1)) both !important; }
+  .splash-cube {
+    animation: cubeTumbleSoft calc(1s * var(--ts, 1)) cubic-bezier(.35, 0, .25, 1) calc(.12s * var(--ts, 1)) both,
+               cubeCollapse calc(.25s * var(--ts, 1)) ease-in calc(1.05s * var(--ts, 1)) forwards !important;
+  }
+  .splash-pulse { animation-duration: calc(.45s * var(--ts, 1)) !important; animation-delay: calc(.95s * var(--ts, 1)) !important; }
+  /* 只关无限漂浮（伪元素）；收拢是单次转场，两条动画都要保留 */
+  .splash-dust i {
+    animation:
+      dustConverge var(--conv-dur, 2.3s) cubic-bezier(.45, 0, .55, 1) var(--conv-delay, .9s) both,
+      dustPulse var(--conv-dur, 2.3s) linear var(--conv-delay, .9s) both !important;
+  }
+  .splash-dust i::before { animation: none !important; }
+  .splash-logo img { animation: iconReveal calc(.5s * var(--ts, 1)) cubic-bezier(.16, 1.1, .3, 1) calc(1.3s * var(--ts, 1)) both !important; }
+  /* 光扫是一次性高光、非循环运动，保留；时间随图标提前到 1.8s */
+  .splash-sheen::after { animation: sheenSweep calc(.5s * var(--ts, 1)) cubic-bezier(.35, .05, .2, 1) calc(1.8s * var(--ts, 1)) both !important; }
+  .splash-sheen { animation: sheenFade 0s linear calc(2.3s * var(--ts, 1)) forwards !important; }
+  .splash-name, .splash-sub { animation-duration: calc(.45s * var(--ts, 1)) !important; animation-delay: calc(.1s * var(--ts, 1)) !important; }
+  .splash { animation: splashOut calc(.45s * var(--ts, 1)) ease-in var(--fade-at, 3.6s) forwards !important; }
+}
+@keyframes cubeTumbleSoft {
+  0%   { transform: rotateX(-15deg) rotateY(-38deg) rotateZ(-2deg) scale(.72); }
+  46%  { transform: rotateX(-20deg) rotateY(-54deg) rotateZ(4deg)  scale(1); }
+  72%  { transform: rotateX(-16deg) rotateY(-24deg) rotateZ(-1deg) scale(1); }
+  100% { transform: rotateX(-16deg) rotateY(-24deg) rotateZ(-1deg) scale(1); }
+}

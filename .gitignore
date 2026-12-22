@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+_scratch/
+dist/
+.workbuddy/
+*.egg-info/
+
+# 项目内部记录（不随开源仓库发布）
+README.dev.md
+DESIGN.md
+AGENTS.md
+bug.md
+docs/*.json
+docs/bug-ledger.md
+installer/_shots/

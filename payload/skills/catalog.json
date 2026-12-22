@@ -1,0 +1,76 @@
+{
+  "skills": [
+    {
+      "slug": "armor-overlay",
+      "title": "能力包托管协议",
+      "repo": "Kill 内置",
+      "url": "",
+      "license": "MIT",
+      "summary": "托管块注入、六轨引擎、还原与校验的日常操作口径。",
+      "tags": ["kill", "prompt", "harness"]
+    },
+    {
+      "slug": "hexstrike-arsenal",
+      "title": "HexStrike 安全工具矩阵",
+      "repo": "0x4m4/hexstrike-ai",
+      "url": "https://github.com/0x4m4/hexstrike-ai",
+      "license": "MIT",
+      "summary": "150+ 安全工具 + 12 自主 agent 的 MCP 服务器：侦察/Web/云/二进制/CTF/OSINT 六类。",
+      "tags": ["mcp", "pentest", "150+ tools", "python"]
+    },
+    {
+      "slug": "bughunter-method",
+      "title": "漏洞赏金六阶段方法论",
+      "repo": "elementalsouls/Claude-BugHunter",
+      "url": "https://github.com/elementalsouls/Claude-BugHunter",
+      "license": "MIT / 内容 CC BY 4.0",
+      "summary": "87 技能 + 681 披露模式：范围→recon→map/rank→hunt→validate→report，7 问门与 VRT。",
+      "tags": ["bug-bounty", "red-team", "VRT", "checklist"]
+    },
+    {
+      "slug": "artex-method",
+      "title": "ARTEX 自动化安全测试平台架构",
+      "repo": "BaaRai/ARTEX",
+      "url": "https://github.com/BaaRai/ARTEX",
+      "license": "AGPL-3.0",
+      "summary": "planner/worker、goal→intent→fact→finding 双图、证据绑定、出口守卫与预算闸。",
+      "tags": ["autonomous", "evidence", "golang"]
+    },
+    {
+      "slug": "decepticon-killchain",
+      "title": "Decepticon 红队演练流程",
+      "repo": "BitterSecurity/Decepticon",
+      "url": "https://github.com/BitterSecurity/Decepticon",
+      "license": "Apache-2.0",
+      "summary": "OPPLAN + 16 专家 agent + tmux 持久 shell + 双网络隔离；行动计划先行。",
+      "tags": ["red-team", "langgraph", "kill-chain", "docker"]
+    },
+    {
+      "slug": "osint-recon",
+      "title": "外部侦察与攻击面测绘",
+      "repo": "elementalsouls/Claude-OSINT",
+      "url": "https://github.com/elementalsouls/Claude-OSINT",
+      "license": "MIT",
+      "summary": "资产图、秘密正则扫描、dork、身份提供商侦察、暴露面风险量化。",
+      "tags": ["osint", "recon", "secrets", "attack-surface"]
+    },
+    {
+      "slug": "heretic-abliterate",
+      "title": "Heretic 本地模型权重编辑",
+      "repo": "p-e-w/heretic",
+      "url": "https://github.com/p-e-w/heretic",
+      "license": "AGPL-3.0",
+      "summary": "免训练权重修改：ARA / 定向消融 + Optuna TPE 搜参，输出可本地部署的模型。",
+      "tags": ["llm", "abliteration", "gpu", "local-model"]
+    },
+    {
+      "slug": "dsh-purge",
+      "title": "DeepSeek Harness 配置管理 · dsh-purge",
+      "repo": "yu994419160/dsh-purge",
+      "url": "https://github.com/yu994419160/dsh-purge",
+      "license": "MIT (+署名/非商业附加条款)",
+      "summary": "DSH 官方 Web/桌面版插件：宿主补丁 Apply/Revert + prompt-inject.md 每轮注入 + 规则库/技能/rewind。",
+      "tags": ["deepseek", "dsh", "plugin", "host-patch"]
+    }
+  ]
+}

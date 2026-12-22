@@ -1,0 +1,46 @@
+{
+  "name": "Kill",
+  "version": "1.36.1",
+  "tagline": "本地配置 · 一处生效",
+  "eyebrow": "SETUP",
+  "heading": "安装",
+  "lede1": "约一分钟 · 免管理员部署",
+  "fineprint": "继续即同意《许可协议》 · 禁止逆向与反编译",
+  "defaultPath": "C:\\Users\\Chemingitch\\AppData\\Local\\Programs\\Kill",
+  "system": "Win10 1903+ · x64 · WebView2",
+  "diskFreeGB": 304.8,
+  "launchText": "立即启动",
+  "totalSeconds": 6.5,
+
+  "core": {
+    "id": "core",
+    "label": "Kill 主程序与运行时",
+    "mb": 28.9,
+    "icon": "cube",
+    "badge": "必需"
+  },
+
+  "components": [],
+
+  "phases": [
+    { "at": 0,  "label": "校验安装包", "logs": [["info", "setup: 校验安装包完整性"], ["ok", "setup: SHA-256 通过"]] },
+    { "at": 12, "label": "解压运行时", "logs": [["info", "core: 展开 _internal 运行时"], ["ok", "core: PyInstaller 运行时就绪"]] },
+    { "at": 42, "label": "写入主程序", "logs": [["info", "core: 复制 Kill.exe"], ["ok", "core: 主程序写入完成"]] },
+    { "at": 70, "label": "写入运行库", "logs": [["info", "core: 复制 _internal 依赖"], ["ok", "core: 运行时依赖完整"]] },
+    { "at": 88, "label": "创建快捷方式", "logs": [["info", "link: 开始菜单"], ["ok", "link: Kill 快捷方式已创建"]] },
+    { "at": 96, "label": "收尾", "logs": [["ok", "setup: 临时文件已清理"], ["ok", "setup: 安装完成"]] }
+  ],
+
+  "phase2": { "title": "装到哪里", "lede": "建议装在当前用户目录，免管理员权限", "diskNorm": "剩余", "diskNeed": "需要" },
+  "phase3": { "title": "要装哪些", "lede": "Kill 为单程序部署，核心组件锁定安装" },
+  "phase5": { "title": "装好了", "lede": "从开始菜单启动 Kill，注入与巡检即刻生效" },
+
+  "package": {
+    "sourceDir": "../dist",
+    "components": {
+      "core": ["Kill.exe", "_internal"]
+    },
+    "setupExe": "Kill.exe",
+    "publisher": "Chemingitch"
+  }
+}
